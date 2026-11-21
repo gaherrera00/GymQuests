@@ -2,7 +2,7 @@
 const {test}=require("node:test");const assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom");const fs=require("fs"),path=require("path");
 const HTML=fs.readFileSync(path.join(__dirname,"../www/index.html"),"utf8").replace(/<link[^>]*>/g,"");
-const DATES={seg:"2026-11-09T12:00:00",ter:"2026-11-10T12:00:00",qui:"2026-11-12T12:00:00",sab:"2026-11-14T12:00:00"};
+const DATES={qua:"2026-11-11T12:00:00",seg:"2026-11-09T12:00:00",ter:"2026-11-10T12:00:00",qui:"2026-11-12T12:00:00",sab:"2026-11-14T12:00:00"};
 const base=()=>({sets:[],xp:[],ch:{},found:{},pain:{},demo:false,fin:{},disc:{}});
 const sets=(ex,days)=>days.map(d=>({id:ex+d,ex,w:20,r:8,rpe:null,warm:false,day:d,ts:Date.parse(d)}));
 const D3=["2026-10-20","2026-10-22","2026-10-27"];
@@ -19,8 +19,8 @@ test("A dia de peito: sugere supino com halteres, nunca agachamento búlgaro",()
 test("B dia de costas: barra fixa com justificativa",()=>{
  const w=W("ter",{sets:sets("puxada",D3)});const c=find(w);assert.equal(c.t,"barra");assert.match(c.why,/puxada vertical/);assert.equal(c.tipo,"similar");w.close()});
 test("C dia de pernas: hack, nunca supino",()=>{
- const w=W("qui",{sets:sets("legpress",D3)});assert.equal(find(w).t,"hack");
- const w2=W("qui",{sets:sets("supino",D3)});assert.equal(find(w2),null);w.close();w2.close()});
+ const w=W("qua",{sets:sets("legpress",D3)});assert.equal(find(w).t,"hack");
+ const w2=W("qua",{sets:sets("supino",D3)});assert.equal(find(w2),null);w.close();w2.close()});
 test("D descanso: sem missão de treino, sem descoberta, XP intacto",()=>{
  const w=W("sab",{sets:sets("puxada",D3),xp:[{id:"x",amt:50,why:"t",at:1}]});
  assert.equal(ev(w,"mission().type"),"rest");assert.equal(find(w),null);assert.equal(ev(w,"xpTotal()"),50);
