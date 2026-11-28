@@ -96,18 +96,23 @@ const PLANS={
  qui:{s:"Qui",t:"Quinta · Upper",l:[["inclinado_b",3,8,12],["puxada_n",3,8,12],["remada_un",2,8,12],["lateral",3,12,20],["scott",2,10,15],["frances",2,10,15]]},
  sex:{s:"Sex",t:"Sexta · Legs B",l:[["stiff",3,8,12],["flexora",3,10,15],["extensora",2,10,15],["pantu",3,10,15],["lateral",2,12,20],["voador",2,12,20]]}
 };
-const DOW={1:"seg",2:"ter",3:"qua",4:"qui",5:"sex"};let selDay=null,editId=null;
+const DOW={};const WD3=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];let selDay=null,editId=null,ed=null,nx=false,cdel=false,actEx="";
+Object.keys(PLANS).forEach((k,i)=>{PLANS[k].wd=i+1});
+function rebuild(){Object.keys(DOW).forEach(k=>delete DOW[k]);Object.entries(PLANS).forEach(([k,p])=>{p.s=p.wd!=null?WD3[p.wd]:(p.t||"?").slice(0,3);if(p.wd!=null)DOW[p.wd]=k});if(selDay&&!PLANS[selDay])selDay=null}
+function savePlan(){S.plan=JSON.parse(JSON.stringify(PLANS));rebuild();save()}
+rebuild();
 const curDay=()=>selDay||DOW[new Date().getDay()]||null;
-const curPlan=()=>(curDay()?PLANS[curDay()].l:[]).concat(extras());
+const curPlan=()=>(curDay()&&PLANS[curDay()]?PLANS[curDay()].l:[]).filter(x=>EX[x[0]]).concat(extras());
 const chips=()=>Object.keys(PLANS).map(k=>`<button class="opt ${curDay()===k?"on":""}" style="min-height:40px;width:auto;display:inline-block;margin:6px 6px 0 0;padding:6px 12px" data-day="${k}">${PLANS[k].s}</button>`).join("");
 function nextDay(){for(let i=1;i<=7;i++){const d=DOW[(new Date().getDay()+i)%7];if(d)return PLANS[d].t}return""}
 function restCard(){const wd=new Date().toLocaleDateString("pt-BR",{weekday:"long"}).toUpperCase();return`<div class="card"><div class="row"><span class="cap">Hoje · ${wd}</span>${sync()}</div><h1>Dia de recuperação</h1><p class="sub">Descanso também faz parte da evolução.</p><div class="box"><b>Missão leve</b><span>Mobilidade leve ou uma caminhada, se quiser. Sem meta de carga. Próximo treino: ${nextDay()}.</span></div><button class="cta" data-go="train">Ver treinos</button></div>`}
-function restTrain(){return`<div class="card"><h2>Dia de descanso</h2><p class="note">Seu plano não tem treino hoje. Se quiser treinar mesmo assim, escolha um treino abaixo (opcional).</p>${chips()}</div>`}
+function restTrain(){return`<div class="card"><h2>Dia de descanso</h2><p class="note">Seu plano não tem treino hoje. Se quiser treinar mesmo assim, escolha um treino abaixo (opcional).</p>${chips()}</div>`+extraCard()}
 const LEVEL_XP=250; // nível = floor(xp/250)+1 (configurável)
 const KEY="gymquest.v1";
 // ---------- Estado ----------
 let S={sets:[],xp:[],ch:{},found:{},pain:{},demo:false,fin:{}};
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+if(S.plan&&typeof S.plan==="object"&&Object.keys(S.plan).length){Object.keys(PLANS).forEach(k=>delete PLANS[k]);Object.assign(PLANS,S.plan);rebuild()}
 S.disc=S.disc||{};if(S.found&&S.found.barra&&!S.disc.barra)S.disc.barra={id:"legacy",from:"puxada",tipo:"similar",hist:[],at:Date.now(),state:{accepted:"accepted",unlocked:"unlocked",declined:"declined"}[S.found.barra]||"later"};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const day=(d=new Date())=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -122,7 +127,7 @@ const xpTotal=()=>S.xp.reduce((a,x)=>a+x.amt,0);
 // ---------- Motor de progressão (determinístico) ----------
 function sessions(ex){const m={};S.sets.filter(s=>s.ex===ex&&!s.warm).forEach(s=>(m[s.day]=m[s.day]||[]).push(s));
  return Object.keys(m).filter(d=>d<TODAY).sort().reverse().map(d=>({d,sets:m[d]}))}
-function recommend(ex,rg,ns){
+function recommend(ex,rg,ns){if(EX[ex]&&EX[ex].cardio)return{state:"insufficient_data",why:"Cardio: sem progressão de carga."};
  const E=EX[ex],[lo,hi]=rg||E.rg;
  if(S.pain[ex])return{state:"paused",why:"Você marcou dor ou restrição neste exercício. Interrompa a atividade dolorosa e busque avaliação apropriada antes de progredir."};
  const ss=sessions(ex).filter(x=>x.d<TODAY||true);
@@ -142,7 +147,7 @@ function todayChallengeOld(){
 function metrics(){
  const days=[...new Set(S.sets.map(s=>s.day))];
  const wk=days.filter(d=>(new Date(TODAY)-new Date(d))/864e5<7).length;
- let prs=0;const best={};[...S.sets].sort((a,b)=>a.ts-b.ts).forEach(s=>{if(s.warm)return;const v=e1(s.w,s.r);if(best[s.ex]===undefined)best[s.ex]=v;else if(v>best[s.ex]+1e-9){prs++;best[s.ex]=v}});
+ let prs=0;const best={};[...S.sets].sort((a,b)=>a.ts-b.ts).forEach(s=>{if(s.warm||(EX[s.ex]&&EX[s.ex].cardio))return;const v=e1(s.w,s.r);if(best[s.ex]===undefined)best[s.ex]=v;else if(v>best[s.ex]+1e-9){prs++;best[s.ex]=v}});
  const miss=Object.values(S.ch).filter(c=>c==="done").length;
  return{days:days.length,wk,prs,miss,best}}
 // ---------- Views ----------
@@ -205,10 +210,10 @@ function train(){
   <label><input type="checkbox" id="a-${k}" style="width:auto;min-height:0"> Aquecimento</label>
   <button class="cta" style="min-height:52px;font-size:17px" data-save="${k}">Concluir série</button></div></div>`}).join("")+
  (S.fin[TODAY]?`<div class="card"><b>Sessão concluída</b><p class="note">Bom trabalho: ${S.sets.filter(s=>s.day===TODAY&&!s.warm).length} séries efetivas · XP do dia: +${S.xp.filter(x=>x.at&&day(new Date(x.at))===TODAY).reduce((a,x)=>a+x.amt,0)}. Descanso também faz parte da evolução.</p></div>`:
- `<button class="cta" data-act="finish">Concluir treino</button>`)}
+ `<button class="cta" data-act="finish">Concluir treino</button>`)+extraCard()}
 function evo(){
  const m=metrics(),rows=Object.keys(m.best).map(k=>`<div class="hist"><span>${EX[k]?.n||k}</span><span style="color:var(--gr)">e1RM estimado ≈ ${m.best[k].toFixed(1)} kg</span></div>`).join("");
- const vol={};S.sets.filter(s=>!s.warm).forEach(s=>{vol[s.day]=(vol[s.day]||0)+s.w*s.r});
+ const vol={};S.sets.filter(s=>!s.warm&&!(EX[s.ex]&&EX[s.ex].cardio)).forEach(s=>{vol[s.day]=(vol[s.day]||0)+s.w*s.r});
  const days=Object.keys(vol).sort().slice(-7),mx=Math.max(1,...days.map(d=>vol[d]));
  return`${calendar()}<div class="card"><h2>Evolução</h2>${days.length?`<div class="cap">Volume por sessão (carga × reps)</div><div style="display:flex;gap:6px;align-items:flex-end;height:110px;margin:10px 0">${days.map(d=>`<div style="flex:1;text-align:center"><div style="background:var(--gr);border-radius:8px 8px 0 0;height:${vol[d]/mx*90}px"></div><div class="note">${d.slice(8)}/${d.slice(5,7)}</div></div>`).join("")}</div><p class="note">Volume não representa sozinho o estímulo muscular e não é comparável entre exercícios.</p>`:`<p class="note">Registre séries para ver sua evolução.</p>`}</div>
  <div class="card"><h2>Recordes (estimativa)</h2>${rows||`<p class="note">Sem recordes ainda. Estimativas de 1RM são orientativas, não força real.</p>`}</div>`}
@@ -218,7 +223,7 @@ function best(){
  return`<div class="hist"><span>${EX[k].n}<div class="note">${EX[k].m}</div></span><span class="pill" style="${st==="Desconhecido"?"background:#222;color:#888":""}">${st}</span></div>`}).join("")}
  <p class="note" style="margin-top:10px">Dominado = 5+ dias de registro e, nas 3 últimas sessões, todas as séries dentro da faixa (consistência, não carga alta). Ver um exercício não conta como experimentar: é preciso registrar.</p></div>`}
 function prof(){
- return`${pendImp()}<div class="card"><h2>Perfil e dados</h2><p class="note">Seus dados ficam neste aparelho. Exportar gera um backup.</p>
+ return`${pendImp()}<div class="card"><h2>Meu treino</h2><p class="note">Edite dias, exercícios e séries, ou crie novos exercícios. O histórico é preservado.</p><button class="cta" style="min-height:50px;font-size:16px" data-go="plan">Editar treino</button></div><div class="card"><h2>Perfil e dados</h2><p class="note">Seus dados ficam neste aparelho. Exportar gera um backup.</p>
  <button class="cta" style="min-height:50px;font-size:16px" data-act="export">Exportar backup (JSON)</button>
  <button class="ghost" data-act="import">Importar backup (JSON)</button>
  <button class="ghost" data-act="demo">${S.demo?"Remover":"Carregar"} dados de demonstração</button>
@@ -229,7 +234,7 @@ const GAP=14;
 const TYPE={progression:"Missão de progressão",consolidate:"Missão de consolidação",return:"Missão de retomada",record:"Missão de registro",safety:"Segurança primeiro"};
 function gapDays(){const d=S.sets.filter(s=>s.day<TODAY).map(s=>s.day).sort().pop();return d?Math.floor((new Date(TODAY)-new Date(d))/864e5):null}
 function mission(){
- const d=DOW[new Date().getDay()];if(!d)return{type:"rest"};
+ const d=DOW[new Date().getDay()];if(!d||!PLANS[d].l.length)return{type:"rest"};
  const rec=PLANS[d].l.map(([ex,ns,lo,hi])=>({ex,r:recommend(ex,[lo,hi],ns)})),pr=s=>rec.find(x=>x.r.state===s);
  const m=pr("ready_for_load")||pr("building_reps")||pr("consolidate")||pr("insufficient_data");
  if(!m)return{type:"safety",...rec[0]};
@@ -281,10 +286,12 @@ function home(){
  <p class="note">${r.src?`Base: ${r.src}. `:""}Sucesso: atingir a meta nas séries efetivas (aquecimento não conta). Confiança: ${cf} (${n} sessão(ões) anteriores). Recompensa prevista: +40 XP. Conta automaticamente ao registrar o treino, sem precisar aceitar.</p>
  <div class="row cap"><span>Progresso da missão</span><span style="color:var(--gr)">${pct}%</span></div>
  <div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div>${A}</div>
- ${discover2()}<!--P-->${profCard()}`}
+ ${discover2()}${xBtn()}<!--P-->${profCard()}`}
 // ---------- Catálogo: grupos, padrões e relações (dados; o motor só consulta) ----------
 const M={supino:["peito","empurrar horizontal"],puxada_ab:["costas","puxada vertical"],inclinado:["peito","empurrar inclinado"],remada_ap:["costas","remada"],paralela:["peito","empurrar vertical"],lateral:["ombros","abdução"],triceps:["tríceps","extensão de cotovelo"],rosca:["bíceps","flexão de cotovelo"],puxada:["costas","puxada vertical"],remada_c:["costas","remada"],puxada_un:["costas","puxada vertical"],remada_b:["costas","remada"],voador:["ombros","abdução horizontal"],rosca_inc:["bíceps","flexão de cotovelo"],scott:["bíceps","flexão de cotovelo"],agach:["quadríceps","agachamento"],legpress:["quadríceps","empurrar pernas"],flexora:["posterior","flexão de joelho"],pantu:["panturrilha","flexão plantar"],desenv:["ombros","empurrar vertical"],puxada_n:["costas","puxada vertical"],remada_un:["costas","remada"],pulldown:["costas","puxada vertical"],inclinado_b:["peito","empurrar inclinado"],frances:["tríceps","extensão de cotovelo"],lateral_cabo:["ombros","abdução"],barra:["costas","puxada vertical"]};
 [["sup_halt","Supino reto com halteres","peito","empurrar horizontal","Halteres",2,[8,12],H],["inclinado_maq","Supino inclinado na máquina","peito","empurrar inclinado","Máquina",2.5,[8,12]],["puxada_sup","Puxada supinada","costas","puxada vertical","Polia",2.5,[8,12]],["pullover_cabo","Pullover no cabo","costas","puxada vertical","Polia",2.5,[10,15]],["cavalinho","Remada cavalinho","costas","remada","Máquina/barra",2.5,[8,12]],["remada_banco","Remada apoiada no banco","costas","remada","Halter",2,[8,12],H],["remada_b_pron","Remada baixa pronada","costas","remada","Polia",2.5,[8,12]],["lateral_un","Elevação lateral unilateral","ombros","abdução","Halter",1,[12,20],H],["face_pull","Face pull","ombros","abdução horizontal","Polia",2.5,[12,20]],["desenv_barra","Desenvolvimento com barra","ombros","empurrar vertical","Barra",2,[6,10]],["rosca_halt","Rosca direta com halteres","bíceps","flexão de cotovelo","Halteres",1,[8,12],H],["bayesian","Rosca Bayesian no cabo","bíceps","flexão de cotovelo","Polia",2.5,[10,15]],["scott_un","Rosca Scott unilateral","bíceps","flexão de cotovelo","Halter/máquina",1,[10,15]],["triceps_corda","Tríceps corda na polia","tríceps","extensão de cotovelo","Polia",2.5,[10,15]],["ext_un_cabo","Extensão unilateral no cabo","tríceps","extensão de cotovelo","Polia",2.5,[10,15]],["frances_un","Tríceps francês unilateral","tríceps","extensão de cotovelo","Halter",1,[8,12],H],["agach_front","Agachamento frontal","quadríceps","agachamento","Barra",5,[6,10]],["bulgaro","Agachamento búlgaro","quadríceps","agachamento unilateral","Halteres",2,[8,12],H],["hack","Agachamento hack","quadríceps","agachamento","Máquina",5,[8,12]],["flexora_un","Flexora unilateral","posterior","flexão de joelho","Máquina",2.5,[10,15]],["extensora","Cadeira extensora","quadríceps","extensão de joelho","Máquina",2.5,[10,15]],["stiff","Stiff","posterior","dobradiça de quadril","Barra/halteres",2,[8,12]],["pantu_sent","Panturrilha sentado","panturrilha","flexão plantar","Máquina",5,[10,15]]].forEach(([k,n,g,pt,eq,st,rg,u])=>{EX[k]=X(n,g[0].toUpperCase()+g.slice(1),eq,st,rg,u);M[k]=[g,pt]});
+function regCx(c){EX[c.id]=X(c.n,c.g[0].toUpperCase()+c.g.slice(1),c.eq||"—",c.step||2.5,c.rg||[8,12],c.cardio?"km / min":"total");EX[c.id].cardio=!!c.cardio;M[c.id]=[c.g,"personalizado"]}
+(S.cx=S.cx||[]).forEach(regCx);Object.values(PLANS).forEach(p=>{p.l=p.l.filter(e=>EX[e[0]]&&M[e[0]])});
 // [de, para, tipo (variação|similar|complementar), justificativa]; a ordem define a prioridade
 const REL=[["supino","sup_halt","variação","Mantém o empurrar horizontal; os halteres pedem mais estabilização e permitem trajetória livre."],["inclinado_b","inclinado","variação","Mesmo empurrar inclinado, agora com halteres e maior amplitude."],["inclinado_b","inclinado_maq","variação","Mesmo padrão, em máquina com trajetória guiada."],["puxada","barra","similar","Ambas são puxada vertical, mas a barra fixa usa o peso do corpo e exige mais controle."],["puxada","puxada_sup","variação","Mesma puxada vertical com pegada supinada, que envolve mais o bíceps."],["puxada_ab","puxada_n","variação","Mesma puxada vertical com pegada neutra, geralmente mais confortável para os ombros."],["pulldown","pullover_cabo","similar","Ambos são para costas com braços estendidos; o pullover muda a trajetória."],["remada_b","remada_un","variação","Mesma remada, agora unilateral e com mais amplitude."],["remada_b","remada_b_pron","variação","Mesma remada baixa com pegada pronada, que muda a ênfase."],["remada_c","cavalinho","variação","Remada com tronco inclinado e apoio fixo, trajetória mais estável."],["remada_un","remada_banco","variação","Remada unilateral com apoio no banco, reduzindo a exigência do tronco."],["lateral","lateral_cabo","variação","Mesma abdução lateral com tensão constante do cabo."],["lateral","lateral_un","variação","Mesma elevação lateral, unilateral."],["voador","face_pull","similar","Ombro posterior e escápulas, mas o face pull inclui rotação externa e trapézio."],["desenv","desenv_barra","variação","Mesmo empurrar vertical, com barra em vez de halteres."],["rosca","rosca_inc","variação","Mesma flexão de cotovelo com o braço atrás do corpo, alongando mais o bíceps."],["rosca","rosca_halt","variação","Mesma rosca com halteres, permitindo rotação do punho."],["rosca_inc","bayesian","variação","Alongamento do bíceps com tensão constante no cabo."],["scott","scott_un","variação","Mesma rosca Scott, um braço por vez."],["triceps","triceps_corda","variação","Mesma extensão de cotovelo na polia, com corda."],["triceps","ext_un_cabo","variação","Extensão no cabo, um braço por vez."],["frances","frances_un","variação","Mesmo tríceps francês, unilateral."],["agach","agach_front","variação","Mesmo agachamento com a barra à frente, maior exigência de tronco e quadríceps."],["agach","bulgaro","similar","Padrão de agachamento, porém unilateral e com mais exigência de equilíbrio."],["legpress","hack","similar","Ambos são empurrar de pernas em máquina, mas o hack tem outra trajetória."],["flexora","flexora_un","variação","Mesma flexão de joelho, uma perna por vez."],["pantu","pantu_sent","similar","Ambas trabalham a panturrilha; sentado enfatiza o sóleo."]];
 // ---------- Motor de descoberta (sem sorteio; filtros obrigatórios) ----------
@@ -324,19 +331,23 @@ async function doExport(){
 function cleanBackup(d){
  if(!d||!Array.isArray(d.sets)||!Array.isArray(d.xp))throw 0;
  const str=(v,n=80)=>String(v==null?"":v).replace(/[<>&"]/g,"").slice(0,n),dt=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null,obj=o=>o&&typeof o==="object"&&!Array.isArray(o)?o:{};
+ const cx=(Array.isArray(d.cx)?d.cx:[]).filter(c=>c&&/^c_[a-z0-9]+$/.test(c.id)&&c.n).map(c=>({id:c.id,n:str(c.n,40),g:str(c.g,20)||"outro",eq:str(c.eq,30),cardio:!!c.cardio,step:+c.step>0?+c.step:2.5,rg:Array.isArray(c.rg)&&c.rg[0]>=1&&c.rg[1]>=c.rg[0]?[+c.rg[0],+c.rg[1]]:[8,12]}));cx.forEach(regCx);
+ let plan=null;if(d.plan&&typeof d.plan==="object"){plan={};Object.entries(d.plan).forEach(([k,p])=>{if(!/^[a-z0-9]+$/.test(k)||!p||!Array.isArray(p.l))return;plan[k]={t:str(p.t,40)||"Treino",wd:Number.isInteger(p.wd)&&p.wd>=0&&p.wd<=6?p.wd:null,s:"",l:p.l.filter(e=>Array.isArray(e)&&EX[e[0]]&&!EX[e[0]].cardio&&e[1]>=1&&e[2]>=1&&e[3]>=e[2]).map(e=>[e[0],Math.round(e[1]),Math.round(e[2]),Math.round(e[3])])}});if(!Object.keys(plan).length)plan=null}
+ const exT=(Array.isArray(d.ex)?d.ex:[]).filter(x=>x&&x.id&&xcl(x.name)).map(x=>({id:str(x.id),name:xcl(x.name),created:+x.created||0})),tid=new Set(exT.map(x=>x.id)),num=v=>v!=null&&isFinite(v)&&+v>0?+v:null;
+ const exL=(Array.isArray(d.exlog)?d.exlog:[]).filter(l=>l&&tid.has(l.tid)&&dt(l.day)&&Array.isArray(l.items)).map(l=>({id:str(l.id||uid()),tid:l.tid,day:l.day,ts:+l.ts||0,items:l.items.filter(i=>i&&xcl(i.n)).map(i=>({n:xcl(i.n),w:num(i.w),r:num(i.r),min:num(i.min),km:num(i.km)}))}));
  const sets=d.sets.filter(x=>x&&EX[x.ex]&&dt(x.day)&&isFinite(x.w)&&x.w>=0&&x.r>0).map(x=>({id:str(x.id||uid()),ex:x.ex,w:+x.w,r:Math.round(+x.r),rpe:null,warm:!!x.warm,day:x.day,ts:+x.ts||Date.parse(x.day),demo:x.demo?true:undefined}));
  const xp=d.xp.filter(x=>x&&x.id&&isFinite(x.amt)).map(x=>({id:str(x.id),amt:+x.amt,why:str(x.why),at:+x.at||0,demo:x.demo?true:undefined}));
  const disc={};Object.entries(obj(d.disc)).forEach(([k,v])=>{if(EX[k]&&v&&["accepted","later","declined","unlocked"].includes(v.state))disc[k]={id:str(v.id),from:str(v.from),tipo:str(v.tipo),state:v.state,at:+v.at||0,day:v.day?str(v.day,10):undefined,hist:[]}});
  const ch={};Object.entries(obj(d.ch)).forEach(([k,v])=>{if(dt(k))ch[k]=str(v,20)});const fin={};Object.keys(obj(d.fin)).forEach(k=>{if(dt(k))fin[k]=true});
  const pain={};Object.entries(obj(d.pain)).forEach(([k,v])=>{if(EX[k])pain[k]=!!v});
- return{sets,xp,ch,found:{},pain,demo:!!d.demo,fin,disc,_n:d.sets.length-sets.length}}
+ return{sets,xp,ch,found:{},pain,demo:!!d.demo,fin,disc,cx,plan:plan||undefined,ex:exT,exlog:exL,_n:d.sets.length-sets.length}}
 function doImport(){const i=document.createElement("input");i.type="file";i.style.display="none";document.body.appendChild(i);
  i.onchange=async()=>{try{const f=i.files&&i.files[0];if(!f)return;pendingImport=cleanBackup(JSON.parse(await readTxt(f)));render()}catch(e){toast("Arquivo de backup inválido")}finally{i.remove()}};
  i.click()}
 let calOff=0;
 let calMode="mes";
 function calendar(){
- const n=new Date(),ref=new Date(n.getFullYear(),n.getMonth()+calOff,1),tr=new Set(S.sets.filter(s=>!s.warm).map(s=>s.day)),f0=[...tr].sort()[0]||TODAY;
+ const n=new Date(),ref=new Date(n.getFullYear(),n.getMonth()+calOff,1),tr=new Set(S.sets.filter(s=>!s.warm).map(s=>s.day).concat(XL().map(l=>l.day))),f0=[...tr].sort()[0]||TODAY;
  const MS=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
  let ms=[],step=1,nm="";
  if(calMode==="mes"){ms=[[ref.getFullYear(),ref.getMonth()]];nm=ref.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}
@@ -355,15 +366,112 @@ function calendar(){
  const nav=calMode==="tudo";
  return`<div class="card"><div>${hdr}</div><div class="row">${nav?"<span></span>":`<button class="cn" data-cal="${-step}" aria-label="Período anterior">‹</button>`}<div style="text-align:center"><h2 style="margin:0;text-transform:capitalize">${nm}</h2><div class="note">${cnt} de ${el} dia(s) com treino</div></div>${nav?"<span></span>":`<button class="cn" data-cal="${step}" ${atEnd?"disabled":""} aria-label="Próximo período">›</button>`}</div>
  ${body}<div class="leg"><span><i style="background:var(--gr)"></i>Treinou</span><span><i style="background:#2a2d2b"></i>Sem treino</span></div></div>`}
-const NAV=[["home","🏠","Início"],["train","🏋️","Treino"],["evo","📈","Evolução"],["best","👾","Bestiário"],["prof","👤","Perfil"]];
+function extraCard(){
+ const all=Object.keys(EX).sort((a,b)=>(EX[b].cardio?1:0)-(EX[a].cardio?1:0)||EX[a].n.localeCompare(EX[b].n)),k=actEx&&EX[actEx]?actEx:(all.find(x=>EX[x].cardio)||all[0]),c=EX[k].cardio,hoje=S.sets.filter(s=>s.day===TODAY&&s.extra);
+ return`<div class="card"><h2>Atividade extra</h2><p class="note">Corrida, caminhada ou qualquer exercício fora do treino. Não altera o plano.</p>
+ <label>Atividade</label><select id="x-ex">${all.map(o=>`<option value="${o}" ${o===k?"selected":""}>${EX[o].n}</option>`).join("")}</select>
+ <div class="g3"><div><label>${c?"Distância (km)":"Carga (kg)"}</label><input id="x-a" inputmode="decimal" value="0"></div><div><label>${c?"Tempo (min)":"Reps"}</label><input id="x-b" inputmode="decimal"></div></div>
+ <button class="cta" style="min-height:50px;font-size:16px" data-xsave="1">Registrar atividade</button>
+ ${hoje.length?`<div class="sets" style="margin-top:10px">${hoje.map(s=>`${EX[s.ex].n}: ${EX[s.ex].cardio?s.w+" km · "+s.r+" min":s.w+" kg × "+s.r} <button data-del="${s.id}" style="background:none;border:0;color:var(--mu);min-height:32px">✕</button>`).join("<br>")}</div>`:""}</div>`}
+function planView(){
+ if(nx)return cxView();if(ed&&PLANS[ed])return wkView();
+ return`<div class="card"><div class="row"><h2 style="margin:0">Meu treino</h2><button class="ghost" style="width:auto;padding:0 14px;margin:0" data-go="prof">Voltar</button></div>
+ <p class="note">Mudar o plano não apaga o histórico: os registros ficam guardados por exercício e data.</p>
+ ${Object.keys(PLANS).map(k=>{const p=PLANS[k];return`<div class="hist"><span><b>${p.t}</b><div class="note">${p.wd!=null?WD3[p.wd]:"Sem dia fixo"} · ${p.l.length} exercício(s)</div></span><button class="opt" style="width:auto;min-height:40px" data-pe="${k}">Editar</button></div>`}).join("")}
+ <button class="cta" data-pnew="1" style="min-height:50px;font-size:16px">Novo treino</button><button class="ghost" data-cxnew="1">Criar novo exercício</button>
+ ${(S.cx||[]).length?`<h2 style="margin-top:18px">Meus exercícios</h2>${S.cx.map(c=>`<div class="hist"><span>${c.n}<div class="note">${c.cardio?"Cardio":c.g}</div></span><button class="opt" style="width:auto;min-height:40px" data-cxdel="${c.id}">Excluir</button></div>`).join("")}`:""}</div>`}
+function wkView(){
+ const p=PLANS[ed],used=new Set(p.l.map(x=>x[0])),opts=Object.keys(EX).filter(k=>!EX[k].cardio&&!used.has(k)).sort((a,b)=>EX[a].n.localeCompare(EX[b].n)).map(k=>`<option value="${k}">${EX[k].n}</option>`).join("");
+ const wdo=[["","Sem dia fixo"],...[1,2,3,4,5,6,0].map(n=>[n,WD3[n]])].map(([v,l])=>`<option value="${v}" ${String(p.wd==null?"":p.wd)===String(v)?"selected":""}>${l}</option>`).join("");
+ return`<div class="card"><div class="row"><h2 style="margin:0">Editar treino</h2><button class="ghost" style="width:auto;padding:0 14px;margin:0" data-pe="">Voltar</button></div>
+ <label>Nome</label><input data-pf="t" value="${p.t}"><label style="display:block;margin-top:10px">Dia da semana</label><select data-pf="wd">${wdo}</select>
+ <p class="note">Cada dia da semana tem um treino. Se escolher um dia que já tem treino, o outro fica sem dia fixo.</p></div>
+ ${p.l.map(([k,ns,lo,hi],i)=>`<div class="card"><div class="row"><b style="overflow-wrap:anywhere">${EX[k].n}</b><span><button class="cn" data-mv="${i}:-1" aria-label="Subir">↑</button> <button class="cn" data-mv="${i}:1" aria-label="Descer">↓</button> <button class="cn" data-rm="${i}" aria-label="Remover">✕</button></span></div>
+ <div class="g3" style="grid-template-columns:1fr 1fr 1fr"><div><label>Séries</label><input inputmode="numeric" data-px="ns" data-i="${i}" value="${ns}"></div><div><label>Reps mín</label><input inputmode="numeric" data-px="lo" data-i="${i}" value="${lo}"></div><div><label>Reps máx</label><input inputmode="numeric" data-px="hi" data-i="${i}" value="${hi}"></div></div></div>`).join("")}
+ <div class="card"><label>Adicionar exercício</label><select id="p-add"><option value="">Escolher…</option>${opts}</select><button class="ghost" data-cxnew="1">Criar novo exercício</button>
+ <button class="ghost" data-pdel="1" style="${cdel?"border-color:#e0a44a;color:#e0a44a":""}">${cdel?"Toque de novo para excluir o treino":"Excluir treino"}</button></div>`}
+function cxView(){const GR=["peito","costas","ombros","bíceps","tríceps","quadríceps","posterior","panturrilha","glúteos","abdômen","outro"];
+ return`<div class="card"><h2>Novo exercício</h2>
+ <label>Nome</label><input id="cx-n" placeholder="Ex.: Corrida, Caminhada">
+ <label style="display:block;margin-top:10px">Tipo</label><select id="cx-t"><option value="forca">Força (carga × repetições)</option><option value="cardio">Cardio (distância e tempo)</option></select>
+ <label style="display:block;margin-top:10px">Grupo muscular (força)</label><select id="cx-g">${GR.map(g=>`<option>${g}</option>`).join("")}</select>
+ <label style="display:block;margin-top:10px">Equipamento</label><input id="cx-eq" placeholder="Opcional">
+ <div class="g3"><div><label>Aumento mínimo (kg)</label><input id="cx-st" inputmode="decimal" value="2.5"></div><div><label>Reps mín</label><input id="cx-lo" inputmode="numeric" value="8"></div></div>
+ <div class="g3"><div><label>Reps máx</label><input id="cx-hi" inputmode="numeric" value="12"></div></div>
+ <p class="note">Cardio é registrado como atividade extra (distância e tempo), sem progressão de carga e sem entrar no plano.</p>
+ <button class="cta" data-cxsave="1" style="min-height:50px;font-size:16px">Salvar exercício</button><button class="ghost" data-cxcancel="1">Cancelar</button></div>`}
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.id==="x-ex"){actEx=t.value;render();return}
+ if(t.id==="p-add"&&t.value&&ed&&PLANS[ed]){const E=EX[t.value];PLANS[ed].l.push([t.value,3,E.rg[0],E.rg[1]]);savePlan();render();return}
+ if(!ed||!PLANS[ed])return;const p=PLANS[ed];
+ if(t.dataset.pf==="t"){p.t=t.value.replace(/[<>&"]/g,"").trim().slice(0,40)||p.t;savePlan();render()}
+ if(t.dataset.pf==="wd"){const v=t.value===""?null:+t.value;if(v!==null)Object.values(PLANS).forEach(q=>{if(q!==p&&q.wd===v)q.wd=null});p.wd=v;savePlan();render()}
+ if(t.dataset.px){const r=p.l[+t.dataset.i],v=Math.round(+t.value),f=t.dataset.px;if(!r||!(v>=1&&v<=30)){render();return}
+  if(f==="ns")r[1]=v;if(f==="lo"){r[2]=v;if(r[2]>r[3])r[3]=v}if(f==="hi"){r[3]=v;if(r[3]<r[2])r[2]=v}savePlan();render()}});
+const xcl=s=>String(s==null?"":s).replace(/[<>&"]/g,"").trim().slice(0,40);
+let xConf=null,xHist=null;
+const XT=()=>S.ex||(S.ex=[]),XL=()=>S.exlog||(S.exlog=[]);
+const fmtI=it=>[it.w!=null?it.w+" kg":"",it.r!=null?"× "+it.r:"",it.min!=null?it.min+" min":"",it.km!=null?it.km+" km":""].filter(Boolean).join(" · ");
+const dm=d=>d.slice(8)+"/"+d.slice(5,7);
+function xStart(name){name=xcl(name);if(!name){toast("Dê um nome ao treino");return}let t=XT().find(x=>x.name.toLowerCase()===name.toLowerCase());if(!t){t={id:uid(),name,created:Date.now()};XT().push(t)}S.xcur={tid:t.id,items:[],started:Date.now()};save();render()}
+function xBtn(){return`<div class="card"><button class="cta" style="margin-top:0" data-go="exc">${S.xcur?"Continuar exercício exclusivo":"Fazer exercício exclusivo"}</button><p class="note">Caminhada, corrida ou um treino diferente, fora do seu plano.</p></div>`}
+const chip=(a,n)=>`<button class="opt" style="width:auto;display:inline-block;min-height:36px;padding:4px 12px;margin:4px 6px 0 0" ${a}="${n}">${n}</button>`;
+function exc(){
+ const T=XT(),L=XL(),cur=S.xcur;let h=`<div class="card"><h2>Treinos exclusivos</h2><p class="note">Atividades fora do seu plano. Cada treino fica salvo aqui e pode ser repetido quando quiser.</p></div>`;
+ if(cur){const t=T.find(x=>x.id===cur.tid)||{name:"Treino"},last=L.filter(l=>l.tid===cur.tid).sort((a,b)=>b.ts-a.ts)[0],sug=[...new Set((last?last.items:[]).map(i=>i.n))];
+  h+=`<div class="card"><div class="row"><h2 style="margin:0">${t.name}</h2><span class="pill">Em andamento</span></div>
+  <div class="sets">${cur.items.map((it,i)=>`${it.n}: ${fmtI(it)} <button data-xdel="${i}" style="background:none;border:0;color:var(--mu);min-height:32px">✕</button>`).join("<br>")||"Nenhum exercício anotado ainda."}</div>
+  ${sug.length?`<div class="note">Do último treino:</div>${sug.map(n=>chip("data-xsug",n)).join("")}`:""}
+  <label style="display:block;margin-top:10px">Exercício</label><input id="x-n" placeholder="Ex.: Esteira, Corrida, Remo">
+  <div class="g3"><div><label>Carga (kg)</label><input id="x-w" inputmode="decimal"></div><div><label>Repetições</label><input id="x-r" inputmode="numeric"></div><div><label>Minutos</label><input id="x-m" inputmode="decimal"></div><div><label>Km</label><input id="x-k" inputmode="decimal"></div></div>
+  <button class="cta" style="min-height:52px;font-size:17px" data-xadd="1">Adicionar</button>
+  <button class="cta" style="min-height:52px;font-size:17px;background:none;border:1px solid var(--gr);color:var(--gr)" data-xfin="1">Finalizar e salvar</button>
+  <button class="ghost" data-xdisc="1">${xConf==="d"?"Confirmar: descartar sessão":"Descartar sessão"}</button></div>`}
+ else h+=`<div class="card"><h2>Novo treino exclusivo</h2><input id="x-new" placeholder="Nome (ex.: Caminhada)"><div style="margin-top:8px">${["Caminhada","Corrida","Treino diferente"].map(n=>chip("data-xs",n)).join("")}</div><button class="cta" data-xstart="1">Começar</button></div>`;
+ return h+T.map(t=>{const ls=L.filter(l=>l.tid===t.id).sort((a,b)=>b.ts-a.ts),l0=ls[0];
+  return`<div class="card"><div class="row"><h2 style="margin:0">${t.name}</h2><span class="note">${ls.length}× feito</span></div>
+  <p class="note">${l0?"Último: "+dm(l0.day)+" · "+l0.items.map(i=>i.n+(fmtI(i)?" ("+fmtI(i)+")":"")).join(", "):"Ainda sem sessões concluídas."}</p>
+  ${cur?"":`<button class="cta" style="min-height:48px;font-size:16px" data-xrep="${t.id}">Repetir este treino</button>`}
+  <button class="ghost" data-xhist="${t.id}">${xHist===t.id?"Ocultar histórico":"Ver histórico"}</button>
+  ${xHist===t.id?ls.map(l=>`<div class="hist" style="align-items:flex-start"><span>${dm(l.day)}<div class="note">${l.items.map(i=>i.n+(fmtI(i)?": "+fmtI(i):"")).join("<br>")}</div></span><button class="cn" data-xdell="${l.id}">${xConf==="l:"+l.id?"Confirmar":"✕"}</button></div>`).join(""):""}
+  <button class="ghost" data-xdelt="${t.id}">${xConf==="t:"+t.id?"Confirmar: excluir treino e histórico":"Excluir treino"}</button></div>`}).join("")}
+const NAV=[["home","🏠","Início"],["train","🏋️","Treino"],["evo","📈","Evolução"],["best","👾","Bestiário"],["exc","⭐","Exclusivos"],["prof","👤","Perfil"]];
 function render(){
- let h={home,train,evo,best,prof}[tab]();if(tab==="home"&&!DOW[new Date().getDay()]){const i=h.indexOf("<!--P-->");h=restCard()+(i<0?"":h.slice(i))}
+ let h=({home,train,evo,best,prof,exc,plan:planView})[tab]();if(tab==="home"&&mission().type==="rest"){const i=h.indexOf("<!--P-->");h=restCard()+xBtn()+(i<0?"":h.slice(i))}
  document.getElementById("app").innerHTML=h;
  document.getElementById("nav").innerHTML=NAV.map(([k,e,l])=>`<button class="${tab===k?"on":""}" data-go="${k}" aria-label="${l}"><span class="e">${e}</span>${l}</button>`).join("")}
 // ---------- Eventos ----------
 document.addEventListener("click",ev=>{
  const t=ev.target.closest("button,input");if(!t)return;
  if(t.dataset.go){tab=t.dataset.go;render();scrollTo(0,0);return}
+ if(t.dataset.pe!==undefined){ed=t.dataset.pe||null;cdel=false;render();scrollTo(0,0);return}
+ if(t.dataset.pnew){const k="w"+Date.now().toString(36);PLANS[k]={t:"Novo treino",wd:null,s:"Novo",l:[]};savePlan();ed=k;render();return}
+ if(t.dataset.pdel){if(!cdel){cdel=true;render();return}delete PLANS[ed];ed=null;cdel=false;savePlan();toast("Treino excluído; o histórico foi mantido");render();return}
+ if(t.dataset.mv){const [i,dr]=t.dataset.mv.split(":").map(Number),l=PLANS[ed].l,j=i+dr;if(l[j]){[l[i],l[j]]=[l[j],l[i]];savePlan();render()}return}
+ if(t.dataset.rm!==undefined){PLANS[ed].l.splice(+t.dataset.rm,1);savePlan();render();return}
+ if(t.dataset.cxnew){nx=true;render();scrollTo(0,0);return}
+ if(t.dataset.cxcancel){nx=false;render();return}
+ if(t.dataset.cxdel){const k=t.dataset.cxdel;if(S.sets.some(s=>s.ex===k)||Object.values(PLANS).some(p=>p.l.some(e=>e[0]===k))){toast("Exercício em uso: não pode excluir");return}S.cx=(S.cx||[]).filter(c=>c.id!==k);delete EX[k];delete M[k];save();render();return}
+ if(t.dataset.cxsave){const g=id=>document.getElementById(id).value,n=g("cx-n").replace(/[<>&"]/g,"").trim().slice(0,40),cardio=g("cx-t")==="cardio",lo=Math.round(+g("cx-lo")||8),hi=Math.round(+g("cx-hi")||12),st=parseFloat(String(g("cx-st")).replace(",","."));
+  if(!n){toast("Informe o nome");return}
+  if(Object.values(EX).some(e=>e.n.toLowerCase()===n.toLowerCase())){toast("Já existe um exercício com esse nome");return}
+  const c={id:"c_"+Date.now().toString(36),n,g:cardio?"cardio":g("cx-g"),eq:g("cx-eq").replace(/[<>&"]/g,"").trim().slice(0,30)||"—",cardio,step:st>0?st:2.5,rg:[Math.max(1,Math.min(lo,hi)),Math.max(1,lo,hi)]};
+  (S.cx=S.cx||[]).push(c);regCx(c);if(ed&&PLANS[ed]&&!cardio)PLANS[ed].l.push([c.id,3,c.rg[0],c.rg[1]]);savePlan();nx=false;toast("Exercício criado");render();return}
+ if(t.dataset.xsave){const k=document.getElementById("x-ex").value,c=EX[k].cardio,f=id=>parseFloat(String(document.getElementById(id).value).replace(",",".")),a=f("x-a"),b=f("x-b");
+  if(!(a>=0)||!(b>0)){toast(c?"Informe distância (≥0) e tempo (>0)":"Informe carga (≥0) e reps (>0)");return}
+  S.sets.push({id:uid(),ex:k,w:a,r:c?b:Math.round(b),rpe:null,warm:false,day:TODAY,ts:Date.now(),extra:true});award("ex:"+TODAY+":"+k,10,"Registro: "+EX[k].n);save();toast("Atividade registrada");render();return}
+ if(t.dataset.xs){document.getElementById("x-new").value=t.dataset.xs;return}
+ if(t.dataset.xstart){xStart(document.getElementById("x-new").value);return}
+ if(t.dataset.xrep){const x=XT().find(y=>y.id===t.dataset.xrep);if(x)xStart(x.name);return}
+ if(t.dataset.xsug){document.getElementById("x-n").value=t.dataset.xsug;return}
+ if(t.dataset.xadd){const n=xcl(document.getElementById("x-n").value),g=i=>{const v=parseFloat(String(document.getElementById(i).value).replace(",","."));return v>0?v:null},it={n,w:g("x-w"),r:g("x-r")&&Math.round(g("x-r")),min:g("x-m"),km:g("x-k")};
+  if(!n||(it.w==null&&!it.r&&it.min==null&&it.km==null)){toast("Informe o exercício e ao menos um valor");return}if(!it.r)it.r=null;S.xcur.items.push(it);save();render();return}
+ if(t.dataset.xdel){S.xcur.items.splice(+t.dataset.xdel,1);save();render();return}
+ if(t.dataset.xfin){if(!S.xcur.items.length){toast("Anote ao menos um exercício");return}XL().push({id:uid(),tid:S.xcur.tid,day:day(),ts:Date.now(),items:S.xcur.items});S.xcur=null;xConf=null;save();toast("Treino exclusivo salvo");render();return}
+ if(t.dataset.xdisc){if(xConf!=="d"){xConf="d";render();return}S.xcur=null;xConf=null;save();render();return}
+ if(t.dataset.xhist){xHist=xHist===t.dataset.xhist?null:t.dataset.xhist;render();return}
+ if(t.dataset.xdell){const k="l:"+t.dataset.xdell;if(xConf!==k){xConf=k;render();return}S.exlog=XL().filter(l=>l.id!==t.dataset.xdell);xConf=null;save();render();return}
+ if(t.dataset.xdelt){const k="t:"+t.dataset.xdelt;if(xConf!==k){xConf=k;render();return}const id=t.dataset.xdelt;S.ex=XT().filter(x=>x.id!==id);S.exlog=XL().filter(l=>l.tid!==id);if(S.xcur&&S.xcur.tid===id)S.xcur=null;xConf=null;save();render();return}
  if(t.dataset.calm){calMode=t.dataset.calm;calOff=0;render();return}
  if(t.dataset.cal){calOff+=+t.dataset.cal;render();return}
  if(t.dataset.day){selDay=t.dataset.day;render();return}
@@ -381,7 +489,7 @@ document.addEventListener("click",ev=>{
  const a=t.dataset.act;if(!a)return;
  if(a==="export")doExport();
  if(a==="import")doImport();
- if(a==="import_ok"&&pendingImport){const {_n,...c}=pendingImport;S=c;pendingImport=null;save();render();toast("Backup restaurado")}
+ if(a==="import_ok"&&pendingImport){const {_n,...c}=pendingImport,old=S;S=c;if(!S.ex.length){S.ex=old.ex||[];S.exlog=old.exlog||[]}if(!S.cx||!S.cx.length)S.cx=old.cx||[];if(S.plan){Object.keys(PLANS).forEach(k=>delete PLANS[k]);Object.assign(PLANS,S.plan);rebuild()}else S.plan=JSON.parse(JSON.stringify(PLANS));pendingImport=null;save();render();toast("Backup restaurado")}
  if(a==="import_no"){pendingImport=null;render()}
  if(a==="accept"){S.ch[TODAY]="accepted";save();toast("Desafio aceito");render()}
  if(a==="postpone"){S.ch[TODAY]="postponed";save();toast("Adiado, sem problema");render()}

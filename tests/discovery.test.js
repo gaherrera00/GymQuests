@@ -112,3 +112,46 @@ test("backup de 17/11: importa limpo, 19 séries efetivas, 210 XP, sem card dupl
  ev(w,"S=cleanBackup("+txt+");delete S._n;tab='train';render()");
  assert.equal(ev(w,"S.sets.filter(s=>!s.warm).length"),19);assert.equal(ev(w,"xpTotal()"),210);
  const t=[...w.document.querySelectorAll("#app h2")].filter(h=>h.textContent==="Rosca inclinada").length;assert.equal(t,1);w.close()});
+const chg=(w,el,v)=>{el.value=v;el.dispatchEvent(new w.Event("change",{bubbles:true}))};
+test("editor: adicionar exercício, mudar dia, persistir e recarregar",()=>{
+ const w=W("seg",{});ev(w,"tab='plan';render()");click(w,'[data-pe="seg"]');
+ chg(w,w.document.getElementById("p-add"),"rosca");assert.ok(ev(w,"PLANS.seg.l.some(e=>e[0]==='rosca')"));
+ chg(w,w.document.querySelector('[data-px="ns"][data-i="0"]'),"4");assert.equal(ev(w,"PLANS.seg.l[0][1]"),4);
+ chg(w,w.document.querySelector('[data-pf="wd"]'),"2");assert.equal(ev(w,"DOW[2]"),"seg");assert.equal(ev(w,"PLANS.ter.wd"),null);
+ click(w,'[data-mv="1:-1"]');assert.equal(ev(w,"PLANS.seg.l[0][0]"),"inclinado");
+ const ls=w.localStorage.getItem("gymquest.v1");w.close();
+ const w2=W("ter",null,ls);assert.equal(ev(w2,"DOW[2]"),"seg");assert.equal(ev(w2,"PLANS.seg.l.length"),6);assert.equal(ev(w2,"PLANS.ter.wd"),null);w2.close()});
+test("novo treino e exclusão em dois toques preservam o histórico",()=>{
+ const w=W("seg",{sets:sets("supino",D3)});ev(w,"tab='plan';render()");click(w,'[data-pnew="1"]');assert.equal(ev(w,"Object.keys(PLANS).length"),6);
+ click(w,'[data-pdel="1"]');assert.equal(ev(w,"Object.keys(PLANS).length"),6);click(w,'[data-pdel="1"]');assert.equal(ev(w,"Object.keys(PLANS).length"),5);
+ assert.equal(ev(w,"S.sets.length"),3);w.close()});
+test("exercício de cardio: criar, registrar como extra, calendário, sem recordes",()=>{
+ const w=W("sab",{});ev(w,"tab='plan';render()");click(w,'[data-cxnew="1"]');
+ w.document.getElementById("cx-n").value="Corrida";w.document.getElementById("cx-t").value="cardio";click(w,'[data-cxsave="1"]');
+ const id=ev(w,"S.cx[0].id");assert.ok(ev(w,"EX['"+id+"'].cardio"));
+ ev(w,"tab='train';render()");assert.match(w.document.getElementById("app").textContent,/Atividade extra/);
+ chg(w,w.document.getElementById("x-ex"),id);w.document.getElementById("x-a").value="5";w.document.getElementById("x-b").value="30";click(w,'[data-xsave="1"]');
+ assert.equal(ev(w,"S.sets.length"),1);assert.equal(ev(w,"S.sets[0].r"),30);assert.equal(ev(w,"S.xp.filter(x=>x.id.startsWith('ex:')).length"),1);
+ assert.equal(ev(w,"Object.keys(metrics().best).length"),0);ev(w,"tab='evo';render()");assert.equal(w.document.querySelectorAll(".cal b.on").length,1);
+ assert.equal(ev(w,"mission().type"),"rest");w.close()});
+test("backup carrega plano e exercícios próprios",()=>{
+ const w=W("seg",{});ev(w,"S.cx=[{id:'c_abc',n:'Caminhada',g:'cardio',eq:'',cardio:true,step:2.5,rg:[8,12]}];regCx(S.cx[0]);PLANS.seg.t='Meu Push';savePlan()");
+ const j=ev(w,"JSON.stringify(Object.assign({app:'gymquest',v:1},S))");const w2=W("seg",{});
+ const c=ev(w2,"cleanBackup("+j+")");assert.equal(c.cx.length,1);assert.equal(c.plan.seg.t,"Meu Push");
+ const bad=ev(w2,"cleanBackup({sets:[],xp:[],plan:{x1:{t:'<b>',l:[['nao_existe',3,8,12],['supino',3,12,8]]}}}).plan");assert.equal(bad.x1.l.length,0);assert.doesNotMatch(bad.x1.t,/[<>]/);w.close();w2.close()});
+test("exclusivos: criar, anotar, salvar, repetir, excluir; calendário; backup",()=>{
+ const w=W("seg",{});const set=(id,v)=>{w.document.getElementById(id).value=v};
+ ev(w,"tab='home';render()");assert.match(w.document.getElementById("app").textContent,/Fazer exercício exclusivo/);
+ click(w,'[data-go="exc"]');set("x-new","Caminhada");click(w,'[data-xstart="1"]');
+ set("x-n","Esteira");click(w,'[data-xadd="1"]');assert.equal(ev(w,"S.xcur.items.length"),0);
+ set("x-m","30");set("x-k","3");click(w,'[data-xadd="1"]');assert.equal(ev(w,"S.xcur.items[0].min"),30);
+ click(w,'[data-xfin="1"]');assert.equal(ev(w,"S.exlog.length"),1);assert.equal(ev(w,"S.xcur"),null);assert.equal(ev(w,"xpTotal()"),0);
+ assert.match(w.document.getElementById("app").textContent,/Caminhada[\s\S]*1× feito/);
+ click(w,'[data-xrep]');assert.match(w.document.getElementById("app").textContent,/Do último treino:/);
+ click(w,'[data-xsug="Esteira"]');set("x-m","40");click(w,'[data-xadd="1"]');click(w,'[data-xfin="1"]');
+ assert.equal(ev(w,"S.exlog.length"),2);assert.equal(ev(w,"S.ex.length"),1);
+ ev(w,"tab='evo';render()");assert.equal(w.document.querySelectorAll(".cal b.on").length,1);
+ const sj=ev(w,"JSON.stringify(S)");const c=ev(w,"cleanBackup("+sj+")");assert.equal(c.exlog.length,2);assert.equal(c.ex[0].name,"Caminhada");
+ ev(w,"tab='exc';render()");click(w,'[data-xhist]');click(w,'[data-xdell]');assert.equal(ev(w,"S.exlog.length"),2);
+ click(w,'[data-xdell]');assert.equal(ev(w,"S.exlog.length"),1);
+ click(w,'[data-xdelt]');assert.equal(ev(w,"S.ex.length"),1);click(w,'[data-xdelt]');assert.equal(ev(w,"S.ex.length"),0);assert.equal(ev(w,"S.exlog.length"),0);w.close()});
